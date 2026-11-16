@@ -1608,6 +1608,9 @@
                         <select class="filter-select" id="segEmployeeFilter" onchange="renderSegmentTable()">
                             <option value="">Tất cả nhân viên</option>
                         </select>
+                        <select class="filter-select" id="segSaleChannelFilter" onchange="renderSegmentTable()" title="Lọc theo kênh sale">
+                            <option value="">Tất cả kênh sale</option>
+                        </select>
                         <!-- Chỉ hiện ở tab "Khách mới" -->
                         <select class="filter-select" id="segSegmentFilter" onchange="renderSegmentTable()" style="display:none;">
                             <option value="">Tất cả nhóm KH</option>
@@ -1616,9 +1619,6 @@
                             <option value="Sỉ nhỏ">Sỉ nhỏ</option>
                             <option value="Sỉ vừa">Sỉ vừa</option>
                             <option value="Sỉ to">Sỉ to</option>
-                        </select>
-                        <select class="filter-select" id="segSaleChannelFilter" onchange="renderSegmentTable()" style="display:none;">
-                            <option value="">Tất cả kênh sale</option>
                         </select>
                     </div>
                     <div class="tbl-scroll">
@@ -3401,6 +3401,7 @@
             populateDashEmployee();
             buildSegWebsiteDropdown();
             populateSegEmployeeFilter();
+            populateSegSaleChannelFilter();
             renderSegmentTable();   // view khách hiện tại (mọi tab dùng chung)
             renderDashboardStats();
             refreshDashboardCharts();
@@ -3923,19 +3924,13 @@
             const ss = document.getElementById('segSearch'); if (ss) ss.value = '';
             const se = document.getElementById('segEmployeeFilter'); if (se) se.value = '';
             populateSegEmployeeFilter();
-            // Tab "Khách mới": hiện thêm lọc nhóm KH + kênh sale
+            populateSegSaleChannelFilter();
+            // Tab "Khách mới": hiện thêm lọc nhóm KH
             const isMoi = tab === 'moi';
             const segF = document.getElementById('segSegmentFilter');
-            const chanF = document.getElementById('segSaleChannelFilter');
             if (segF) { segF.style.display = isMoi ? '' : 'none'; segF.value = ''; }
-            if (chanF) {
-                chanF.style.display = isMoi ? '' : 'none';
-                chanF.value = '';
-                if (chanF.options.length <= 1) {
-                    chanF.innerHTML = '<option value="">Tất cả kênh sale</option>' +
-                        SALE_CHANNELS.map(c => `<option value="${c.code}">${c.name}</option>`).join('');
-                }
-            }
+            const chanF = document.getElementById('segSaleChannelFilter');
+            if (chanF) chanF.value = '';
             renderSegmentTable();
         }
 
@@ -4058,7 +4053,7 @@
             renderSegmentTable();
         }
 
-        // Đổ option dropdown nhân viên (tên Excel) cho thanh lọc khách — dùng chung 4 tab.
+        // Đổ option dropdown nhân viên (tên Excel) cho thanh lọc khách — dùng chung mọi tab.
         function populateSegEmployeeFilter() {
             const sel = document.getElementById('segEmployeeFilter');
             if (!sel) return;
@@ -4070,6 +4065,16 @@
             sel.innerHTML = '<option value="">Tất cả nhân viên</option>' +
                 Array.from(emps).sort().map(e => `<option value="${e.replace(/"/g, '&quot;')}">${e}</option>`).join('');
             sel.value = cur;
+        }
+
+        // Đổ option dropdown kênh sale — dùng chung mọi tab danh sách khách.
+        function populateSegSaleChannelFilter() {
+            const sel = document.getElementById('segSaleChannelFilter');
+            if (!sel) return;
+            const cur = sel.value;
+            sel.innerHTML = '<option value="">Tất cả kênh sale</option>' +
+                SALE_CHANNELS.map(c => `<option value="${c.code}">${c.name}</option>`).join('');
+            if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
         }
 
         function renderSegmentTable(keepPage) {
@@ -4084,9 +4089,9 @@
             const q = removeDiacritics((document.getElementById('segSearch').value || '').trim()).toLowerCase();
             const webSet = segSelectedWebsites;
             const empF = document.getElementById('segEmployeeFilter')?.value || '';
+            const chanF = document.getElementById('segSaleChannelFilter')?.value || '';
             // Bộ lọc riêng cho tab Khách mới
             const moiSeg = isMoi ? (document.getElementById('segSegmentFilter')?.value || '') : '';
-            const moiChan = isMoi ? (document.getElementById('segSaleChannelFilter')?.value || '') : '';
             // Tháng mới nhất có đơn trong toàn bộ dữ liệu → định nghĩa "khách mới của tháng mới nhất"
             const latestMonth = isMoi ? getLatestOrderMonth() : '';
 
@@ -4104,10 +4109,12 @@
                     if (ymd && (!lastOrder || ymd > lastOrder)) lastOrder = ymd; // đơn gần nhất (toàn bộ)
                     // Đơn đầu tiên: ymd nhỏ nhất; allOrders xếp DESC nên khi trùng ngày, lần lặp sau (index lớn) là đơn cũ hơn
                     if (ymd && (firstDay === null || ymd <= firstDay)) { firstDay = ymd; firstEmp = o.employee || ''; firstChan = o.saleChannel || ''; }
-                    // áp filter thời gian + website + nhân viên cho metrics
+                    // áp filter thời gian + website + nhân viên + kênh sale cho metrics
                     if (timeRange && (!ymd || ymd < timeRange.from || ymd > timeRange.to)) return;
                     if (webSet.length && !webSet.includes(o.website)) return;
                     if (empF && o.employee !== empF) return;
+                    // Tab thường: lọc đơn theo kênh sale. Tab Khách mới: lọc theo kênh của đơn đầu tiên (bên dưới).
+                    if (!isMoi && chanF && (o.saleChannel || '') !== chanF) return;
                     orders += 1;
                     revenue += (o.amount || 0);
                     if (o.website && o.website !== 'N/A') websitesSet.add(o.website);
@@ -4117,7 +4124,7 @@
                 if (isMoi) {
                     if (!firstDay || firstDay.slice(0, 7) !== latestMonth) return;
                     if (moiSeg && c.segment !== moiSeg) return;
-                    if (moiChan && firstChan !== moiChan) return;
+                    if (chanF && firstChan !== chanF) return;
                 }
 
                 if (orders === 0) return; // không có đơn thỏa filter → ẩn
@@ -6380,7 +6387,7 @@
 
                 <div class="gd-sec" id="gd-customers">
                     <h3><span class="gd-num">3</span> Khách hàng</h3>
-                    <p>Danh sách khách hàng. Tìm theo tên hoặc SĐT, lọc theo phân nhóm.</p>
+                    <p>Danh sách khách hàng. Tìm theo tên hoặc SĐT, lọc theo thời gian, đơn gần nhất, website, nhân viên, kênh sale.</p>
                     <p>Bấm vào một khách để mở <b>chi tiết khách hàng</b>:</p>
                     <ul>
                         <li>Thông tin: tên, SĐT, phân nhóm, nhân viên phụ trách.</li>
