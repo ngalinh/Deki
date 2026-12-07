@@ -68,7 +68,7 @@ app.get('/api/me', async (req, res) => {
 // ===== Customers API =====
 
 // GET /api/customers - list customers KÈM allOrders + monthlyData + dailyData để frontend tính chart
-// Phân quyền: admin thấy hết, non-admin chỉ thấy đơn của mình (employee = staffName)
+// Phân quyền: admin thấy hết; non-admin chỉ thấy đơn theo kênh sale được gán cho email
 app.get('/api/customers', requireAuth(), async (req, res) => {
     try {
         const isAdmin = !!req.user.isDekiAdmin;
@@ -196,7 +196,7 @@ app.get('/api/customers', requireAuth(), async (req, res) => {
     }
 });
 
-// GET /api/customers/:id/orders - all orders của 1 khách (filter theo staffName nếu non-admin)
+// GET /api/customers/:id/orders - all orders của 1 khách (filter theo kênh sale nếu non-admin)
 app.get('/api/customers/:id/orders', requireAuth(), async (req, res) => {
     try {
         const id = Number(req.params.id);
@@ -997,8 +997,13 @@ app.get('/api/follow', requireAuth(), async (req, res) => {
     try {
         // Scope theo email: user chỉ thấy bản ghi mình tạo; admin thấy tất cả.
         const isAdmin = !!req.user.isDekiAdmin;
-        const scopeSql = isAdmin ? '' : 'WHERE owner_email = ?';
-        const scopeParams = isAdmin ? [] : [req.user.email];
+        let scopeSql = '';
+        let scopeParams = [];
+        if (!isAdmin) {
+            const list = await channelOwnerScope(req.user);
+            scopeSql = `WHERE owner_email IN (${list.map(() => '?').join(',')})`;
+            scopeParams = list;
+        }
         const rows = await db.query(`SELECT * FROM deki_follow_customers ${scopeSql} ORDER BY ngay_lien_he DESC, id DESC`, scopeParams);
         const histories = await db.query(`SELECT follow_id, tinh_trang, DATE_FORMAT(ngay_lien_he, '%Y-%m-%d') AS ngay_lien_he, created_at
                                           FROM deki_follow_history ORDER BY created_at DESC`);
@@ -1082,9 +1087,13 @@ app.put('/api/follow/:id', requireAuth(), async (req, res) => {
         // Lấy bản ghi cũ để biết tình trạng/ngày có đổi không
         const old = await db.query(`SELECT tinh_trang, owner_email, DATE_FORMAT(ngay_lien_he,'%Y-%m-%d') AS ngay_lien_he FROM deki_follow_customers WHERE id = ?`, [id]);
         if (old.length === 0) return res.status(404).json({ success: false, error: 'Không tìm thấy' });
-        // User thường chỉ được sửa bản ghi mình tạo
-        if (!req.user.isDekiAdmin && old[0].owner_email && old[0].owner_email !== req.user.email) {
-            return res.status(403).json({ success: false, error: 'Không có quyền sửa bản ghi này' });
+        // User thường sửa được bản ghi của mình + tài khoản chung kênh sale
+        if (!req.user.isDekiAdmin && old[0].owner_email) {
+            const list = await channelOwnerScope(req.user);
+            const owner = String(old[0].owner_email).toLowerCase();
+            if (!list.map(e => String(e).toLowerCase()).includes(owner)) {
+                return res.status(403).json({ success: false, error: 'Không có quyền sửa bản ghi này' });
+            }
         }
         const tags = Array.isArray(b.tags) ? JSON.stringify(b.tags) : '[]';
         const websites = Array.isArray(b.nhu_cau_website) ? JSON.stringify(b.nhu_cau_website) : (b.nhu_cau_website || null);
@@ -1118,7 +1127,11 @@ app.delete('/api/follow/:id', requireAuth(), async (req, res) => {
         if (req.user.isDekiAdmin) {
             await db.query(`DELETE FROM deki_follow_customers WHERE id = ?`, [id]);
         } else {
-            await db.query(`DELETE FROM deki_follow_customers WHERE id = ? AND owner_email = ?`, [id, req.user.email]);
+            const list = await channelOwnerScope(req.user);
+            await db.query(
+                `DELETE FROM deki_follow_customers WHERE id = ? AND owner_email IN (${list.map(() => '?').join(',')})`,
+                [id, ...list]
+            );
         }
         res.json({ success: true });
     } catch (e) {
@@ -1175,10 +1188,9 @@ app.post('/api/follow-tags/delete', requireAuth(), async (req, res) => {
 
 // ===== CÔNG VIỆC: Bàn giao =====
 
-// Email các chủ việc mà user được phép xem/sửa/xóa: chính mình + mọi tài khoản có CHUNG
-// ít nhất 1 kênh sale. Chưa set kênh → chỉ mình. (sale_channel là JSON mảng nên đối chiếu
-// giao nhau ở JS; bảng permissions rất nhỏ.)
-async function handoverOwnerScope(user) {
+// Email cùng nhóm kênh sale với user: chính mình + mọi tài khoản có CHUNG ≥1 kênh.
+// Chưa set kênh → chỉ mình. Dùng cho Follow + Bàn giao (non-admin).
+async function channelOwnerScope(user) {
     const mine = user.saleChannels || [];
     const emails = new Set([user.email]);
     if (mine.length) {
@@ -1189,6 +1201,7 @@ async function handoverOwnerScope(user) {
     }
     return [...emails];
 }
+const handoverOwnerScope = channelOwnerScope;
 
 // GET /api/handover - list (filters: from, to, task, tinh_trang, nguoi_lam)
 app.get('/api/handover', requireAuth(), async (req, res) => {

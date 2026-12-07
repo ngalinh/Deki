@@ -1357,7 +1357,7 @@
                     <button class="btn btn-primary" onclick="applyDashboardFilter()">Lọc</button>
                 </div>
                 <div id="dashEmployeeWrap" class="section-hidden">
-                    <select class="filter-select" id="dashEmployee" onchange="applyDashboardFilter()" style="min-width:170px;">
+                    <select class="filter-select" id="dashEmployee" onchange="applyDashboardFilter()" style="min-width:170px;" title="Chỉ admin — chọn nhân viên để tính lương">
                         <option value="">Tất cả nhân viên</option>
                     </select>
                 </div>
@@ -1614,7 +1614,7 @@
                             </button>
                             <div id="segWebsiteDropdown" style="display:none; position:absolute; top:110%; left:0; z-index:60; background:white; border:1px solid var(--border); border-radius:8px; box-shadow:0 6px 20px rgba(0,0,0,0.12); max-height:280px; overflow:auto; min-width:240px; padding:8px;"></div>
                         </div>
-                        <select class="filter-select" id="segEmployeeFilter" onchange="renderSegmentTable()">
+                        <select class="filter-select section-hidden" id="segEmployeeFilter" onchange="renderSegmentTable()" title="Chỉ admin — lọc theo nhân viên (tính lương)">
                             <option value="">Tất cả nhân viên</option>
                         </select>
                         <select class="filter-select" id="segSaleChannelFilter" onchange="renderSegmentTable()" title="Lọc theo kênh sale">
@@ -1698,17 +1698,11 @@
                 <select class="filter-select" id="ordSegment" onchange="loadOrders(1)">
                     <option value="">Tất cả phân nhóm</option>
                 </select>
-                <select class="filter-select" id="ordEmployee" onchange="loadOrders(1)">
+                <select class="filter-select section-hidden" id="ordEmployee" onchange="loadOrders(1)" title="Chỉ admin — lọc theo nhân viên (tính lương)">
                     <option value="">Tất cả nhân viên</option>
                 </select>
-                <select class="filter-select" id="ordSaleChannel" onchange="loadOrders(1)">
+                <select class="filter-select" id="ordSaleChannel" onchange="loadOrders(1)" title="Lọc theo kênh sale">
                     <option value="">Tất cả kênh sale</option>
-                    <option value="basso">Basso</option>
-                    <option value="linh_duong">Linh Dương</option>
-                    <option value="linh_thao">Linh Thảo</option>
-                    <option value="keho_co">Kênh CO</option>
-                    <option value="shipus">ShipUS</option>
-                    <option value="cty">Cty</option>
                 </select>
                 <div id="ordCustomRange" style="display:none; gap:8px; align-items:center;">
                     <input type="date" id="ordFrom" class="filter-select">
@@ -2001,8 +1995,8 @@
                     </div>
                 </div>
                 <p style="color: #9aa08e; font-size: 12px; line-height: 1.5; margin-top: 12px;">
-                    <strong style="color:#7c8270;">Tên nhân viên:</strong> tên trong cột "Nhân viên duyệt đơn" của Excel. Non-admin chỉ thấy đơn có nhân viên duyệt = tên này. Admin thấy tất cả đơn nên không cần map.<br>
-                    <strong style="color:#7c8270;">Kênh sale:</strong> các tài khoản <b>cùng kênh sale</b> sẽ thấy mục <b>Bàn giao</b> của nhau. Để trống = chỉ thấy việc của chính mình.
+                    <strong style="color:#7c8270;">Kênh sale:</strong> non-admin chỉ thấy <b>Dashboard · Đơn hàng · Khách hàng · Công việc</b> theo kênh được gán. Tài khoản <b>cùng kênh</b> thấy Follow + Bàn giao của nhau. Để trống = không thấy dữ liệu đơn/khách.<br>
+                    <strong style="color:#7c8270;">Tên nhân viên:</strong> map tên Excel (tuỳ chọn). Chỉ <b>admin</b> được chọn từng nhân viên trên Dashboard/Đơn/Khách để tính lương.
                 </p>
             </div>
 
@@ -3858,8 +3852,8 @@
         }
 
         // Xuất Excel ĐƠN HÀNG theo filter nhân viên + kênh sale + thời gian hiện tại của Dashboard.
-        // Non-admin: allCustomers đã được server scope theo tên nhân viên của họ -> chỉ ra đơn của họ.
-        // Admin: chọn 1 nhân viên (dashEmpStaffSet) hoặc "Tất cả nhân viên" (null).
+        // Non-admin: allCustomers đã được server scope theo kênh sale của email → chỉ ra đơn kênh đó.
+        // Admin: chọn 1 nhân viên (dashEmpStaffSet) để tính lương, hoặc "Tất cả nhân viên" (null).
         function exportDashboardExcel() {
             if (typeof XLSX === 'undefined') { showToast('error', 'Lỗi', 'Thư viện Excel chưa sẵn sàng'); return; }
             try {
@@ -4149,10 +4143,27 @@
             renderSegmentTable();
         }
 
-        // Đổ option dropdown nhân viên (tên Excel) cho thanh lọc khách — dùng chung mọi tab.
+        // Kênh sale được phép xem: admin = tất cả; non-admin = kênh gán cho email.
+        function allowedSaleChannels() {
+            const all = (typeof SALE_CHANNELS !== 'undefined' ? SALE_CHANNELS : []);
+            if (currentUser?.isDekiAdmin) return all;
+            const mine = currentUser?.saleChannels || [];
+            return all.filter(c => mine.includes(c.code));
+        }
+        function fillSaleChannelSelect(sel, includeAllLabel) {
+            if (!sel) return;
+            const cur = sel.value;
+            const opts = allowedSaleChannels();
+            sel.innerHTML = `<option value="">${includeAllLabel || 'Tất cả kênh sale'}</option>` +
+                opts.map(c => `<option value="${c.code}">${c.name}</option>`).join('');
+            if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
+            else sel.value = '';
+        }
+
+        // Đổ option dropdown nhân viên (tên Excel) — chỉ admin (tính lương).
         function populateSegEmployeeFilter() {
             const sel = document.getElementById('segEmployeeFilter');
-            if (!sel) return;
+            if (!sel || !currentUser?.isDekiAdmin) return;
             const cur = sel.value;
             const emps = new Set();
             allCustomers.forEach(c => (c.employees || []).forEach(e => {
@@ -4165,12 +4176,7 @@
 
         // Đổ option dropdown kênh sale — dùng chung mọi tab danh sách khách.
         function populateSegSaleChannelFilter() {
-            const sel = document.getElementById('segSaleChannelFilter');
-            if (!sel) return;
-            const cur = sel.value;
-            sel.innerHTML = '<option value="">Tất cả kênh sale</option>' +
-                SALE_CHANNELS.map(c => `<option value="${c.code}">${c.name}</option>`).join('');
-            if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
+            fillSaleChannelSelect(document.getElementById('segSaleChannelFilter'));
         }
 
         function renderSegmentTable(keepPage) {
@@ -4383,12 +4389,15 @@
 
         function initOrdersView() {
             if (!ordEmployeesLoaded) {
-                // Populate dropdown nhân viên từ allCustomers
-                const emps = new Set();
-                allCustomers.forEach(c => (c.employees || []).forEach(e => { if (e) emps.add(e); }));
+                // Nhân viên: chỉ admin (tính lương)
                 const sel = document.getElementById('ordEmployee');
-                sel.innerHTML = '<option value="">Tất cả nhân viên</option>' +
-                    Array.from(emps).sort().map(e => `<option value="${e}">${e}</option>`).join('');
+                if (sel && currentUser?.isDekiAdmin) {
+                    const emps = new Set();
+                    allCustomers.forEach(c => (c.employees || []).forEach(e => { if (e) emps.add(e); }));
+                    sel.innerHTML = '<option value="">Tất cả nhân viên</option>' +
+                        Array.from(emps).sort().map(e => `<option value="${e}">${e}</option>`).join('');
+                }
+                fillSaleChannelSelect(document.getElementById('ordSaleChannel'));
                 // Populate dropdown brand từ allCustomers (ShipUS/Basso/Asale/Stock...)
                 const brands = new Set();
                 allCustomers.forEach(c => (c.brands || []).forEach(b => { if (b && b !== 'N/A') brands.add(b); }));
@@ -4831,12 +4840,7 @@
         }
 
         function populateDashSaleChannel() {
-            const sel = document.getElementById('dashSaleChannel');
-            if (!sel) return;
-            const cur = sel.value;
-            sel.innerHTML = '<option value="">Tất cả kênh sale</option>' +
-                SALE_CHANNELS.map(c => `<option value="${c.code}">${c.name}</option>`).join('');
-            if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
+            fillSaleChannelSelect(document.getElementById('dashSaleChannel'));
         }
 
         // Tính dashboard stats. range = {from,to} (YYYY-MM-DD) lọc theo khoảng; null = toàn thời gian.
@@ -6175,6 +6179,8 @@
                     document.getElementById('navAdmin')?.classList.remove('section-hidden');
                     document.getElementById('adminActions')?.classList.remove('section-hidden');
                     document.getElementById('dashEmployeeWrap')?.classList.remove('section-hidden');
+                    document.getElementById('segEmployeeFilter')?.classList.remove('section-hidden');
+                    document.getElementById('ordEmployee')?.classList.remove('section-hidden');
                     document.getElementById('followOwnerFilter')?.classList.remove('section-hidden');
                     document.getElementById('hoOwnerWrap')?.classList.remove('section-hidden');
                 }
@@ -6485,14 +6491,15 @@
                         <li><b>Doanh thu kênh sale</b> — biểu đồ tròn: số đơn, doanh thu và tỷ lệ theo từng kênh (Basso, Linh Dương, …). Có bộ lọc kênh sale trên thanh filter Dashboard.</li>
                         <li><b>Top website</b> — các website mua nhiều nhất.</li>
                     </ul>
-                    <p><b>Xuất Excel:</b> xuất danh sách đơn hàng theo nhân viên đang chọn (admin có thể xuất tất cả nhân viên).</p>
+                    <p><b>Xuất Excel:</b> xuất danh sách đơn theo kênh/thời gian đang lọc. Admin có thêm lọc nhân viên để tính lương.</p>
+                    <p>Non-admin chỉ thấy dữ liệu theo <b>kênh sale</b> được gán cho email.</p>
                 </div>
 
                 <div class="gd-sec" id="gd-orders">
                     <h3><span class="gd-num">2</span> Đơn hàng</h3>
                     <p>Danh sách toàn bộ đơn hàng đồng bộ từ Basso (Thời gian, Mã đơn, Khách hàng, SĐT, Brand, Phân nhóm, Nhân viên, Website, Thành tiền).</p>
                     <ul>
-                        <li><b>Bộ lọc:</b> Thời gian · Brand · Phân nhóm (có thêm mục <span class="gd-tag">Khách mới</span>) · Nhân viên. Ô tìm kiếm theo tên / SĐT / mã đơn.</li>
+                        <li><b>Bộ lọc:</b> Thời gian · Brand · Phân nhóm (có thêm mục <span class="gd-tag">Khách mới</span>) · Kênh sale · Nhân viên (chỉ admin). Ô tìm kiếm theo tên / SĐT / mã đơn.</li>
                         <li><b>Doanh thu theo bộ lọc</b> (góc phải) — tổng tiền của các đơn đang hiển thị.</li>
                         <li>Nhãn <span class="gd-tag">new</span> sau tên = khách mới (đơn đầu tiên toàn thời gian rơi vào kỳ). Chọn lọc phân nhóm = "Khách mới" để chỉ xem đơn của khách mới.</li>
                         <li>Bấm <b>mã đơn</b> → mở chi tiết đơn trên Basso. Bấm <b>tên khách</b> → mở chi tiết khách trên Basso.</li>
@@ -6506,7 +6513,7 @@
 
                 <div class="gd-sec" id="gd-customers">
                     <h3><span class="gd-num">3</span> Khách hàng</h3>
-                    <p>Danh sách khách hàng. Tìm theo tên hoặc SĐT, lọc theo thời gian, đơn gần nhất, website, nhân viên, kênh sale.</p>
+                    <p>Danh sách khách hàng theo kênh sale của tài khoản. Tìm theo tên hoặc SĐT, lọc theo thời gian, đơn gần nhất, website, kênh sale; nhân viên chỉ admin.</p>
                     <p>Bấm vào một khách để mở <b>chi tiết khách hàng</b>:</p>
                     <ul>
                         <li>Thông tin: tên, SĐT, phân nhóm, nhân viên phụ trách.</li>
