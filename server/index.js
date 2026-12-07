@@ -486,7 +486,8 @@ app.post('/api/permissions', requireAuth(), requireAdmin(), async (req, res) => 
         const { email, name, staff_name, staff_names, sale_channel, sale_channels, is_admin } = req.body;
         if (!email) return res.status(400).json({ success: false, error: 'Thiếu email' });
         const cleanEmail = String(email).toLowerCase().trim();
-        // Hỗ trợ cả staff_names (mảng - mới) lẫn staff_name (chuỗi - cũ)
+        // staff_names chỉ cập nhật khi client gửi (UI Phân quyền không còn map NV — lọc NV theo kênh từ đơn).
+        const touchStaff = Array.isArray(staff_names) || staff_name !== undefined;
         let staffVal = null;
         if (Array.isArray(staff_names)) staffVal = staff_names.length ? JSON.stringify(staff_names) : null;
         else if (staff_name) staffVal = staff_name;
@@ -495,11 +496,19 @@ app.post('/api/permissions', requireAuth(), requireAdmin(), async (req, res) => 
         const rawChans = Array.isArray(sale_channels) ? sale_channels : (sale_channel ? [sale_channel] : []);
         const cleanChans = [...new Set(rawChans.map(c => String(c || '')).filter(c => SALE_CHANNELS.includes(c)))];
         const chanVal = cleanChans.length ? JSON.stringify(cleanChans) : null;
-        await db.query(
-            `INSERT INTO deki_permissions (email, name, staff_name, sale_channel, is_admin) VALUES (?, ?, ?, ?, ?)
-             ON DUPLICATE KEY UPDATE name = VALUES(name), staff_name = VALUES(staff_name), sale_channel = VALUES(sale_channel), is_admin = VALUES(is_admin)`,
-            [cleanEmail, name || null, staffVal, chanVal, is_admin ? 1 : 0]
-        );
+        if (touchStaff) {
+            await db.query(
+                `INSERT INTO deki_permissions (email, name, staff_name, sale_channel, is_admin) VALUES (?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE name = VALUES(name), staff_name = VALUES(staff_name), sale_channel = VALUES(sale_channel), is_admin = VALUES(is_admin)`,
+                [cleanEmail, name || null, staffVal, chanVal, is_admin ? 1 : 0]
+            );
+        } else {
+            await db.query(
+                `INSERT INTO deki_permissions (email, name, sale_channel, is_admin) VALUES (?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE name = VALUES(name), sale_channel = VALUES(sale_channel), is_admin = VALUES(is_admin)`,
+                [cleanEmail, name || null, chanVal, is_admin ? 1 : 0]
+            );
+        }
         clearSessionCache(); // để user nhìn thấy tên/quyền mới ngay
         res.json({ success: true });
     } catch (e) {

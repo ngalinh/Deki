@@ -1361,7 +1361,7 @@
                         <option value="">Tất cả nhân viên</option>
                     </select>
                 </div>
-                <select class="filter-select" id="dashSaleChannel" onchange="applyDashboardFilter()" style="min-width:170px;" title="Lọc theo kênh sale">
+                <select class="filter-select" id="dashSaleChannel" onchange="onDashSaleChannelChange()" style="min-width:170px;" title="Lọc theo kênh sale">
                     <option value="">Tất cả kênh sale</option>
                 </select>
                 <div style="flex:1;"></div>
@@ -1614,10 +1614,10 @@
                             </button>
                             <div id="segWebsiteDropdown" style="display:none; position:absolute; top:110%; left:0; z-index:60; background:white; border:1px solid var(--border); border-radius:8px; box-shadow:0 6px 20px rgba(0,0,0,0.12); max-height:280px; overflow:auto; min-width:240px; padding:8px;"></div>
                         </div>
-                        <select class="filter-select section-hidden" id="segEmployeeFilter" onchange="renderSegmentTable()" title="Chỉ admin — lọc theo nhân viên (tính lương)">
+                        <select class="filter-select" id="segEmployeeFilter" onchange="renderSegmentTable()" title="Nhân viên thuộc kênh sale đang chọn (tự lấy từ đơn)">
                             <option value="">Tất cả nhân viên</option>
                         </select>
-                        <select class="filter-select" id="segSaleChannelFilter" onchange="renderSegmentTable()" title="Lọc theo kênh sale">
+                        <select class="filter-select" id="segSaleChannelFilter" onchange="onSegSaleChannelChange()" title="Lọc theo kênh sale">
                             <option value="">Tất cả kênh sale</option>
                         </select>
                         <!-- Chỉ hiện ở tab "Khách mới" -->
@@ -1698,10 +1698,10 @@
                 <select class="filter-select" id="ordSegment" onchange="loadOrders(1)">
                     <option value="">Tất cả phân nhóm</option>
                 </select>
-                <select class="filter-select section-hidden" id="ordEmployee" onchange="loadOrders(1)" title="Chỉ admin — lọc theo nhân viên (tính lương)">
+                <select class="filter-select" id="ordEmployee" onchange="loadOrders(1)" title="Nhân viên thuộc kênh sale đang chọn (tự lấy từ đơn)">
                     <option value="">Tất cả nhân viên</option>
                 </select>
-                <select class="filter-select" id="ordSaleChannel" onchange="loadOrders(1)" title="Lọc theo kênh sale">
+                <select class="filter-select" id="ordSaleChannel" onchange="onOrdSaleChannelChange()" title="Lọc theo kênh sale">
                     <option value="">Tất cả kênh sale</option>
                 </select>
                 <div id="ordCustomRange" style="display:none; gap:8px; align-items:center;">
@@ -1975,18 +1975,6 @@
                             </div>
                         </div>
                     </div>
-                    <div style="flex: 2 1 220px; min-width: 200px;">
-                        <label style="display: block; font-size: 11.5px; font-weight: 700; color: #7c8270; margin-bottom: 6px;">Tên nhân viên (trong Excel) — chọn nhiều</label>
-                        <div style="position:relative;">
-                            <div id="permStaffBox" class="chips-input" onclick="openPermStaffDropdown(event)" style="min-height:36px; margin-bottom:0;">
-                                <span id="permStaffChips"></span>
-                                <input type="text" id="permStaffSearch" placeholder="Tìm / chọn nhân viên..." oninput="filterPermStaffOptions()" onkeydown="permStaffKeydown(event)">
-                            </div>
-                            <div id="permStaffDropdown" style="display:none; position:absolute; top:104%; left:0; right:0; z-index:80; background:white; border:1px solid var(--border); border-radius:8px; box-shadow:0 6px 20px rgba(0,0,0,0.15); padding:8px;">
-                                <div id="permStaffOptions" style="max-height:240px; overflow:auto;"></div>
-                            </div>
-                        </div>
-                    </div>
                     <div style="display: flex; align-items: end; gap: 14px; flex: 0 0 auto;">
                         <label style="display: flex; align-items: center; gap: 8px; height: 43px; font-size: 13px; font-weight: 600; color: #3a3d33; cursor: pointer; white-space: nowrap;">
                             <input type="checkbox" id="permAdmin" style="width:17px; height:17px; accent-color:#6f63e6; cursor:pointer;"> Admin
@@ -1996,19 +1984,18 @@
                 </div>
                 <p style="color: #9aa08e; font-size: 12px; line-height: 1.5; margin-top: 12px;">
                     <strong style="color:#7c8270;">Kênh sale:</strong> non-admin chỉ thấy <b>Dashboard · Đơn hàng · Khách hàng · Công việc</b> theo kênh được gán. Tài khoản <b>cùng kênh</b> thấy Follow + Bàn giao của nhau. Để trống = không thấy dữ liệu đơn/khách.<br>
-                    <strong style="color:#7c8270;">Tên nhân viên:</strong> map tên Excel (tuỳ chọn). Chỉ <b>admin</b> được chọn từng nhân viên trên Dashboard/Đơn/Khách để tính lương.
+                    Nhân viên trên <b>Khách hàng / Đơn hàng</b> tự lấy từ đơn thuộc kênh đang chọn — không cần map tên nhân viên trong Phân quyền.
                 </p>
             </div>
 
             <div class="tbl-card">
                 <div class="tbl-scroll">
-                    <table style="min-width:980px;">
+                    <table style="min-width:820px;">
                         <thead>
                             <tr>
                                 <th>Email</th>
                                 <th>Tên hiển thị</th>
                                 <th>Kênh sale</th>
-                                <th>Tên nhân viên</th>
                                 <th>Vai trò</th>
                                 <th>Ngày thêm</th>
                                 <th style="text-align:right;">Hành động</th>
@@ -4160,23 +4147,52 @@
             else sel.value = '';
         }
 
-        // Đổ option dropdown nhân viên (tên Excel) — chỉ admin (tính lương).
-        function populateSegEmployeeFilter() {
-            const sel = document.getElementById('segEmployeeFilter');
-            if (!sel || !currentUser?.isDekiAdmin) return;
-            const cur = sel.value;
+        // Nhân viên xuất hiện trên đơn thuộc các kênh (null/[] = toàn bộ kênh trong phạm vi tài khoản).
+        function employeesInChannels(channelCodes) {
+            const codes = Array.isArray(channelCodes) && channelCodes.length
+                ? channelCodes
+                : null;
+            const scope = (!codes && !currentUser?.isDekiAdmin)
+                ? (currentUser?.saleChannels || [])
+                : null;
             const emps = new Set();
-            allCustomers.forEach(c => (c.employees || []).forEach(e => {
-                if (e && !EXCLUDED_EMPLOYEES.includes(e.toLowerCase())) emps.add(e);
-            }));
+            allCustomers.forEach(c => {
+                (c.allOrders || []).forEach(o => {
+                    const e = o.employee || '';
+                    if (!e || EXCLUDED_EMPLOYEES.includes(e.toLowerCase())) return;
+                    const ch = o.saleChannel || '';
+                    if (codes && !codes.includes(ch)) return;
+                    if (scope && scope.length && !scope.includes(ch)) return;
+                    emps.add(e);
+                });
+            });
+            return Array.from(emps).sort((a, b) => a.localeCompare(b, 'vi'));
+        }
+
+        function fillEmployeeSelect(sel, channelCodes) {
+            if (!sel) return;
+            const cur = sel.value;
+            const list = employeesInChannels(channelCodes);
             sel.innerHTML = '<option value="">Tất cả nhân viên</option>' +
-                Array.from(emps).sort().map(e => `<option value="${e.replace(/"/g, '&quot;')}">${e}</option>`).join('');
-            sel.value = cur;
+                list.map(e => `<option value="${e.replace(/"/g, '&quot;')}">${e}</option>`).join('');
+            sel.value = list.includes(cur) ? cur : '';
+        }
+
+        // Đổ option dropdown nhân viên theo kênh sale đang chọn (tự lấy từ đơn).
+        function populateSegEmployeeFilter() {
+            const chanF = document.getElementById('segSaleChannelFilter')?.value || '';
+            fillEmployeeSelect(document.getElementById('segEmployeeFilter'), chanF ? [chanF] : null);
+        }
+
+        function onSegSaleChannelChange() {
+            populateSegEmployeeFilter();
+            renderSegmentTable();
         }
 
         // Đổ option dropdown kênh sale — dùng chung mọi tab danh sách khách.
         function populateSegSaleChannelFilter() {
             fillSaleChannelSelect(document.getElementById('segSaleChannelFilter'));
+            populateSegEmployeeFilter();
         }
 
         function renderSegmentTable(keepPage) {
@@ -4387,17 +4403,19 @@
             }
         }
 
+        function populateOrdEmployeeFilter() {
+            const chanF = document.getElementById('ordSaleChannel')?.value || '';
+            fillEmployeeSelect(document.getElementById('ordEmployee'), chanF ? [chanF] : null);
+        }
+        function onOrdSaleChannelChange() {
+            populateOrdEmployeeFilter();
+            loadOrders(1);
+        }
+
         function initOrdersView() {
             if (!ordEmployeesLoaded) {
-                // Nhân viên: chỉ admin (tính lương)
-                const sel = document.getElementById('ordEmployee');
-                if (sel && currentUser?.isDekiAdmin) {
-                    const emps = new Set();
-                    allCustomers.forEach(c => (c.employees || []).forEach(e => { if (e) emps.add(e); }));
-                    sel.innerHTML = '<option value="">Tất cả nhân viên</option>' +
-                        Array.from(emps).sort().map(e => `<option value="${e}">${e}</option>`).join('');
-                }
                 fillSaleChannelSelect(document.getElementById('ordSaleChannel'));
+                populateOrdEmployeeFilter();
                 // Populate dropdown brand từ allCustomers (ShipUS/Basso/Asale/Stock...)
                 const brands = new Set();
                 allCustomers.forEach(c => (c.brands || []).forEach(b => { if (b && b !== 'N/A') brands.add(b); }));
@@ -4412,6 +4430,8 @@
                     '<option value="__new__">Khách mới</option>' +
                     Array.from(segs).sort().map(s => `<option value="${s.replace(/"/g,'&quot;')}">${s}</option>`).join('');
                 ordEmployeesLoaded = true;
+            } else {
+                populateOrdEmployeeFilter();
             }
             loadOrders(1);
         }
@@ -4797,6 +4817,11 @@
             } catch (e) {}
         })();
 
+        function onDashSaleChannelChange() {
+            populateDashEmployee();
+            applyDashboardFilter();
+        }
+
         // Bấm "Thống kê" → set dashboardRange + render lại stat cards
         function applyDashboardFilter() {
             const period = document.getElementById('dashPeriod').value;
@@ -4824,23 +4849,16 @@
             refreshDashboardCharts();
         }
 
-        // Populate dropdown nhân viên ở Dashboard theo TÊN NHÂN VIÊN EXCEL (admin only).
-        // Liệt kê từng tên trong cột nhân viên của đơn (loại các tên hệ thống ở EXCLUDED_EMPLOYEES).
+        // Populate dropdown nhân viên Dashboard (admin — tính lương): tự theo kênh sale đang chọn.
         function populateDashEmployee() {
-            const sel = document.getElementById('dashEmployee');
-            if (!sel || !currentUser?.isDekiAdmin) return;
-            const cur = sel.value;
-            const emps = new Set();
-            allCustomers.forEach(c => (c.employees || []).forEach(e => {
-                if (e && !EXCLUDED_EMPLOYEES.includes(e.toLowerCase())) emps.add(e);
-            }));
-            sel.innerHTML = '<option value="">Tất cả nhân viên</option>' +
-                Array.from(emps).sort().map(e => `<option value="${e.replace(/"/g, '&quot;')}">${e}</option>`).join('');
-            sel.value = cur;
+            if (!currentUser?.isDekiAdmin) return;
+            const chanF = document.getElementById('dashSaleChannel')?.value || '';
+            fillEmployeeSelect(document.getElementById('dashEmployee'), chanF ? [chanF] : null);
         }
 
         function populateDashSaleChannel() {
             fillSaleChannelSelect(document.getElementById('dashSaleChannel'));
+            populateDashEmployee();
         }
 
         // Tính dashboard stats. range = {from,to} (YYYY-MM-DD) lọc theo khoảng; null = toàn thời gian.
@@ -5728,20 +5746,18 @@
 
                 const tbody = document.getElementById('permTableBody');
                 if (!permResult.data || permResult.data.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 32px; color: var(--text-light);">Chưa có user nào</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 32px; color: var(--text-light);">Chưa có user nào</td></tr>';
                     return;
                 }
                 tbody.innerHTML = permResult.data.map(u => {
                     const isSelf = u.email === (currentUser?.email || '');
                     const isAdm = Number(u.is_admin) === 1;
                     const date = u.created_at ? new Date(u.created_at).toLocaleDateString('vi-VN') : '-';
-                    const names = u.staff_names || [];
-                    const namesText = names.length ? names.map(n => `<span class="row-tag">${n}</span>`).join('') : '<span style="color: var(--text-light);">—</span>';
                     const chans = u.sale_channels || [];
                     const chanText = chans.length
                         ? chans.map(c => `<span class="row-tag">${saleChannelName(c) || c}</span>`).join('')
                         : '<span style="color: var(--text-light);">—</span>';
-                    const editArgs = `'${u.email}', ${JSON.stringify(u.name || '').replace(/"/g, '&quot;')}, ${JSON.stringify(names).replace(/"/g, '&quot;')}, ${isAdm}, ${JSON.stringify(chans).replace(/"/g, '&quot;')}`;
+                    const editArgs = `'${u.email}', ${JSON.stringify(u.name || '').replace(/"/g, '&quot;')}, ${isAdm}, ${JSON.stringify(chans).replace(/"/g, '&quot;')}`;
                     const roleBadge = isAdm
                         ? `<span style="background:#faeed3;color:#a9761c;border:1px solid #e6c684;border-radius:999px;padding:3px 11px;font-size:11.5px;font-weight:700;">Admin${u.is_super_admin ? ' · env' : ''}</span>`
                         : '<span style="background:#ddf4e5;color:#2f8f54;border:1px solid #9bd6b1;border-radius:999px;padding:3px 11px;font-size:11.5px;font-weight:700;">User</span>';
@@ -5752,7 +5768,6 @@
                             <td class="customer-name">${u.email}${isSelf ? ' <span style="color:#aab09e; font-weight:500; font-size:12px;">(bạn)</span>' : ''}${u.is_super_admin ? ' <span style="color:#a9761c; font-weight:600; font-size:11.5px;" title="DEKI_SUPER_ADMIN trên server">· super</span>' : ''}</td>
                             <td style="font-size:13px; color:#3a3d33;">${u.name || '-'}</td>
                             <td>${chanText}</td>
-                            <td>${namesText}</td>
                             <td>${roleBadge}</td>
                             <td style="color:#5f655a; font-size:12.5px;">${date}</td>
                             <td><div style="display:flex; justify-content:flex-end; gap:7px;">${btnEdit}${btnDel}</div></td>
@@ -5811,18 +5826,13 @@
             if (dd && dd.style.display === 'block' && !dd.contains(e.target) && box && !box.contains(e.target)) dd.style.display = 'none';
         });
 
-        function editPermission(email, name, staffNames, isAdmin, saleChannels) {
+        function editPermission(email, name, isAdmin, saleChannels) {
             document.getElementById('permEmail').value = email;
             document.getElementById('permName').value = name || '';
             permChanSelected = Array.isArray(saleChannels) ? [...saleChannels] : (saleChannels ? [saleChannels] : []);
             document.getElementById('permChanDropdown').style.display = 'none';
             renderPermChanOptions();
             renderPermChanChips();
-            permStaffSelected = Array.isArray(staffNames) ? [...staffNames] : (staffNames ? [staffNames] : []);
-            document.getElementById('permStaffDropdown').style.display = 'none';
-            document.getElementById('permStaffSearch').value = '';
-            renderPermStaffOptions();
-            renderPermStaffChips();
             document.getElementById('permAdmin').checked = !!isAdmin;
             document.getElementById('permEmail').focus();
         }
@@ -5836,16 +5846,14 @@
                 return;
             }
             try {
-                await apiPost('/api/permissions', { email, name, staff_names: permStaffSelected, sale_channels: permChanSelected, is_admin });
+                // Không gửi staff_names → server giữ map cũ (nếu có); lọc NV ở KH/Đơn tự theo kênh sale.
+                await apiPost('/api/permissions', { email, name, sale_channels: permChanSelected, is_admin });
                 showToast('success', 'Đã lưu', `User ${email} đã được cập nhật`);
                 document.getElementById('permEmail').value = '';
                 document.getElementById('permName').value = '';
                 permChanSelected = [];
                 renderPermChanChips();
                 renderPermChanOptions();
-                permStaffSelected = [];
-                renderPermStaffChips();
-                renderPermStaffOptions();
                 document.getElementById('permAdmin').checked = false;
                 loadPermissions();
             } catch (err) {
@@ -6179,8 +6187,6 @@
                     document.getElementById('navAdmin')?.classList.remove('section-hidden');
                     document.getElementById('adminActions')?.classList.remove('section-hidden');
                     document.getElementById('dashEmployeeWrap')?.classList.remove('section-hidden');
-                    document.getElementById('segEmployeeFilter')?.classList.remove('section-hidden');
-                    document.getElementById('ordEmployee')?.classList.remove('section-hidden');
                     document.getElementById('followOwnerFilter')?.classList.remove('section-hidden');
                     document.getElementById('hoOwnerWrap')?.classList.remove('section-hidden');
                 }
