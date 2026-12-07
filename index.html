@@ -2786,8 +2786,16 @@
             renderWebsiteBars();
         }
 
-        // Danh sách doanh thu theo kênh sale (không áp filter kênh — luôn xem breakdown;
-        // vẫn theo thời gian + nhân viên. Nếu đang lọc 1 kênh thì chỉ còn kênh đó).
+        // Donut doanh thu theo kênh sale (layout giống Phân nhóm khách hàng)
+        const CHAN_COLORS = {
+            basso: '#6f63e6',
+            linh_duong: '#23b3aa',
+            linh_thao: '#bf8420',
+            keho_co: '#3fcdc9',
+            shipus: '#9b96ed',
+            cty: '#3a3b39'
+        };
+        const CHAN_FALLBACK = ['#6f63e6', '#23b3aa', '#bf8420', '#9ee0db', '#c7c9ee', '#3a3b39', '#c0432f'];
         function renderSaleChannelBars(chanRevMap) {
             const box = document.getElementById('saleChannelBars');
             if (!box) return;
@@ -2802,14 +2810,42 @@
             }
             const total = codes.reduce((s, c) => s + (chanRevMap[c] || 0), 0);
             const nameOf = (c) => (typeof saleChannelName === 'function' ? (saleChannelName(c) || c) : c);
-            box.innerHTML = codes.map(c => {
-                const rev = chanRevMap[c] || 0;
+            const R = 54, C = 2 * Math.PI * R;
+            let offset = 0;
+            const circles = codes.map((code, i) => {
+                const color = CHAN_COLORS[code] || CHAN_FALLBACK[i % CHAN_FALLBACK.length];
+                const frac = total ? (chanRevMap[code] || 0) / total : 0;
+                const len = frac * C;
+                const c = `<circle cx="65" cy="65" r="${R}" fill="none" stroke="${color}" stroke-width="14" stroke-dasharray="${len.toFixed(1)} ${(C - len).toFixed(1)}" stroke-dashoffset="${(-offset).toFixed(1)}"/>`;
+                offset += len;
+                return c;
+            }).join('');
+            const legend = codes.map((code, i) => {
+                const color = CHAN_COLORS[code] || CHAN_FALLBACK[i % CHAN_FALLBACK.length];
+                const rev = chanRevMap[code] || 0;
                 const pct = total ? Math.round(rev / total * 100) : 0;
-                return `<div style="display:flex;align-items:center;gap:10px;font-size:12.5px;padding:2px 0;">
-                    <span style="font-weight:600;color:#4a5043;flex:1;min-width:0;">${nameOf(c)}</span>
-                    <span style="color:var(--primary);font-weight:700;white-space:nowrap;" title="${rev.toLocaleString('en-US')} đ">${formatMoney(rev)} - ${pct}%</span>
+                return `<div style="display:flex;align-items:center;gap:10px;font-size:12.5px;">
+                    <span style="width:9px;height:9px;border-radius:3px;background:${color};flex:none;"></span>
+                    <span style="font-weight:600;color:#4a5043;flex:1;min-width:72px;">${nameOf(code)}</span>
+                    <span style="color:var(--primary);font-weight:700;white-space:nowrap;min-width:110px;text-align:right;" title="${rev.toLocaleString('en-US')} đ">${formatMoney(rev)} - ${pct}%</span>
                 </div>`;
             }).join('');
+            box.innerHTML = `
+                <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap;">
+                    <div style="position:relative;width:130px;height:130px;flex:none;">
+                        <svg width="130" height="130" viewBox="0 0 130 130">
+                            <g transform="rotate(-90 65 65)">
+                                <circle cx="65" cy="65" r="${R}" fill="none" stroke="#e9ebde" stroke-width="14"/>
+                                ${circles}
+                            </g>
+                        </svg>
+                        <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;">
+                            <span style="font-size:15px;font-weight:800;letter-spacing:-.02em;line-height:1.15;text-align:center;" title="${total.toLocaleString('en-US')} đ">${formatMoney(total)}</span>
+                            <span style="font-size:10.5px;color:#9aa08e;font-weight:600;">doanh thu</span>
+                        </div>
+                    </div>
+                    <div style="display:flex;flex-direction:column;gap:9px;flex:1;min-width:200px;">${legend}</div>
+                </div>`;
         }
 
         // ===== Donut phân nhóm khách (SVG tùy biến — khớp thiết kế: legend phải + số giữa) =====
@@ -6430,7 +6466,7 @@
                     <ul>
                         <li><b>Doanh thu theo thời gian</b> — biểu đồ đường, thay đổi theo bộ lọc thời gian.</li>
                         <li><b>Phân nhóm khách hàng</b> — biểu đồ tròn: số khách, doanh thu và tỷ lệ từng nhóm (Khách Lẻ · CTV · Sỉ nhỏ · Sỉ vừa · Sỉ to).</li>
-                        <li><b>Doanh thu kênh sale</b> — doanh thu và tỷ lệ theo từng kênh (Basso, Linh Dương, …). Có bộ lọc kênh sale trên thanh filter Dashboard.</li>
+                        <li><b>Doanh thu kênh sale</b> — biểu đồ tròn: doanh thu và tỷ lệ theo từng kênh (Basso, Linh Dương, …). Có bộ lọc kênh sale trên thanh filter Dashboard.</li>
                         <li><b>Top website</b> — các website mua nhiều nhất.</li>
                     </ul>
                     <p><b>Xuất Excel:</b> xuất danh sách đơn hàng theo nhân viên đang chọn (admin có thể xuất tất cả nhân viên).</p>
