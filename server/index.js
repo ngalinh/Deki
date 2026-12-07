@@ -7,7 +7,7 @@ const fs = require('fs');
 const XLSX = require('xlsx');
 
 const db = require('./src/db');
-const { requireAuth, requireApiKey, verifyBassoSession, isDekiAdmin, hasAccess, clearSessionCache, DEV_MODE, getDevUser, resolveDevUser } = require('./src/auth');
+const { requireAuth, requireApiKey, verifyBassoSession, isDekiAdmin, hasAccess, clearSessionCache, DEV_MODE, getDevUser, resolveDevUser, SUPER_ADMIN_EMAIL } = require('./src/auth');
 const { runMigrations } = require('./src/migrate');
 
 const app = express();
@@ -443,9 +443,15 @@ app.get('/api/permissions', requireAuth(), requireAdmin(), async (req, res) => {
                 try { const p = JSON.parse(r.staff_name); staffNames = Array.isArray(p) ? p : [String(r.staff_name)]; }
                 catch { staffNames = [String(r.staff_name)]; }
             }
-            return { ...r, staff_names: staffNames, sale_channels: parseChannels(r.sale_channel) };
+            return {
+                ...r,
+                is_admin: Number(r.is_admin) === 1 ? 1 : 0,
+                is_super_admin: !!SUPER_ADMIN_EMAIL && String(r.email).toLowerCase() === SUPER_ADMIN_EMAIL,
+                staff_names: staffNames,
+                sale_channels: parseChannels(r.sale_channel)
+            };
         });
-        res.json({ success: true, data });
+        res.json({ success: true, data, super_admin: SUPER_ADMIN_EMAIL || null });
     } catch (e) {
         res.status(500).json({ success: false, error: e.message });
     }

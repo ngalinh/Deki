@@ -105,13 +105,14 @@ async function runMigrations() {
             console.error('[migrate] unique key migration error:', e.message);
         }
 
-        // Insert super admin từ env (nếu chưa có)
+        // Đảm bảo email DEKI_SUPER_ADMIN có trong bảng (lần đầu → admin).
+        // KHÔNG ép is_admin=1 mỗi lần restart — nếu không, hạ quyền trên UI sẽ bị ghi đè sau Pull/Restart.
         const superAdmin = (process.env.DEKI_SUPER_ADMIN || '').toLowerCase().trim();
         if (superAdmin) {
             await db.query(
                 `INSERT INTO deki_permissions (email, name, is_admin)
                  VALUES (?, ?, 1)
-                 ON DUPLICATE KEY UPDATE is_admin = 1`,
+                 ON DUPLICATE KEY UPDATE email = email`,
                 [superAdmin, superAdmin.split('@')[0]]
             );
             console.log(`[migrate] Super admin ready: ${superAdmin}`);

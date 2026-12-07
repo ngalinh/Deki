@@ -120,12 +120,16 @@ async function hasAccess(email) {
 
 async function isDekiAdmin(email) {
     if (!email) return false;
-    if (email === SUPER_ADMIN_EMAIL) return true;
     try {
         const rows = await db.query('SELECT is_admin FROM deki_permissions WHERE email = ?', [email]);
-        return rows.length > 0 && rows[0].is_admin === 1;
+        if (rows.length > 0) {
+            // Tôn trọng quyền đã lưu (kể cả email DEKI_SUPER_ADMIN — cho phép hạ Admin trên UI)
+            return Number(rows[0].is_admin) === 1;
+        }
+        // Chưa có row: chỉ bootstrap super admin từ env
+        return !!SUPER_ADMIN_EMAIL && email === SUPER_ADMIN_EMAIL;
     } catch {
-        return false;
+        return !!SUPER_ADMIN_EMAIL && email === SUPER_ADMIN_EMAIL;
     }
 }
 
@@ -178,5 +182,6 @@ function requireApiKey() {
 
 module.exports = {
     verifyBassoSession, requireAuth, requireApiKey, hasAccess, isDekiAdmin, clearSessionCache,
-    DEV_MODE, getDevUser: () => ({ ...DEV_USER }), resolveDevUser
+    DEV_MODE, getDevUser: () => ({ ...DEV_USER }), resolveDevUser,
+    SUPER_ADMIN_EMAIL
 };

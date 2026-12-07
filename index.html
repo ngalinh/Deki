@@ -5715,6 +5715,7 @@
                 }
                 tbody.innerHTML = permResult.data.map(u => {
                     const isSelf = u.email === (currentUser?.email || '');
+                    const isAdm = Number(u.is_admin) === 1;
                     const date = u.created_at ? new Date(u.created_at).toLocaleDateString('vi-VN') : '-';
                     const names = u.staff_names || [];
                     const namesText = names.length ? names.map(n => `<span class="row-tag">${n}</span>`).join('') : '<span style="color: var(--text-light);">—</span>';
@@ -5722,15 +5723,15 @@
                     const chanText = chans.length
                         ? chans.map(c => `<span class="row-tag">${saleChannelName(c) || c}</span>`).join('')
                         : '<span style="color: var(--text-light);">—</span>';
-                    const editArgs = `'${u.email}', ${JSON.stringify(u.name || '').replace(/"/g, '&quot;')}, ${JSON.stringify(names).replace(/"/g, '&quot;')}, ${u.is_admin}, ${JSON.stringify(chans).replace(/"/g, '&quot;')}`;
-                    const roleBadge = u.is_admin
-                        ? '<span style="background:#faeed3;color:#a9761c;border:1px solid #e6c684;border-radius:999px;padding:3px 11px;font-size:11.5px;font-weight:700;">Admin</span>'
+                    const editArgs = `'${u.email}', ${JSON.stringify(u.name || '').replace(/"/g, '&quot;')}, ${JSON.stringify(names).replace(/"/g, '&quot;')}, ${isAdm}, ${JSON.stringify(chans).replace(/"/g, '&quot;')}`;
+                    const roleBadge = isAdm
+                        ? `<span style="background:#faeed3;color:#a9761c;border:1px solid #e6c684;border-radius:999px;padding:3px 11px;font-size:11.5px;font-weight:700;">Admin${u.is_super_admin ? ' · env' : ''}</span>`
                         : '<span style="background:#ddf4e5;color:#2f8f54;border:1px solid #9bd6b1;border-radius:999px;padding:3px 11px;font-size:11.5px;font-weight:700;">User</span>';
                     const btnEdit = `<button onclick="editPermission(${editArgs})" style="background:#fcfcf8;border:1px solid #e2e4d6;border-radius:9px;padding:6px 15px;font:600 12.5px 'Plus Jakarta Sans',sans-serif;color:#5f655a;cursor:pointer;">Sửa</button>`;
                     const btnDel = isSelf ? '' : `<button onclick="deletePermission('${u.email}')" style="background:#fcfcf8;border:1px solid #f1c9c0;border-radius:9px;padding:6px 15px;font:600 12.5px 'Plus Jakarta Sans',sans-serif;color:#c0432f;cursor:pointer;">Xóa</button>`;
                     return `
                         <tr>
-                            <td class="customer-name">${u.email}${isSelf ? ' <span style="color:#aab09e; font-weight:500; font-size:12px;">(bạn)</span>' : ''}</td>
+                            <td class="customer-name">${u.email}${isSelf ? ' <span style="color:#aab09e; font-weight:500; font-size:12px;">(bạn)</span>' : ''}${u.is_super_admin ? ' <span style="color:#a9761c; font-weight:600; font-size:11.5px;" title="DEKI_SUPER_ADMIN trên server">· super</span>' : ''}</td>
                             <td style="font-size:13px; color:#3a3d33;">${u.name || '-'}</td>
                             <td>${chanText}</td>
                             <td>${namesText}</td>
