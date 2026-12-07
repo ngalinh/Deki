@@ -2790,16 +2790,18 @@
                 offset += len;
                 return c;
             }).join('');
+            const totalRev = revenues.reduce((a, b) => a + (b || 0), 0);
             const legend = names.map((nm, i) => {
                 const color = SEG_COLORS[nm] || SEG_FALLBACK[i % SEG_FALLBACK.length];
-                const pct = total ? Math.round(counts[i] / total * 100) : 0;
+                const cnt = counts[i] || 0;
+                const cntPct = total ? Math.round(cnt / total * 100) : 0;
                 const rev = revenues[i] || 0;
-                return `<div style="display:flex;align-items:center;gap:8px;font-size:12.5px;">
+                const revPct = totalRev ? Math.round(rev / totalRev * 100) : 0;
+                return `<div style="display:flex;align-items:center;gap:10px;font-size:12.5px;">
                     <span style="width:9px;height:9px;border-radius:3px;background:${color};flex:none;"></span>
-                    <span style="font-weight:600;color:#4a5043;flex:1;min-width:0;">${nm}</span>
-                    <span style="color:var(--text-light);font-weight:600;white-space:nowrap;">${counts[i].toLocaleString('en-US')}</span>
-                    <span style="color:var(--primary);font-weight:700;white-space:nowrap;min-width:64px;text-align:right;" title="${rev.toLocaleString('en-US')} đ">${formatMoney(rev)}</span>
-                    <span style="font-weight:700;min-width:36px;text-align:right;">${pct}%</span>
+                    <span style="font-weight:600;color:#4a5043;flex:1;min-width:72px;">${nm}</span>
+                    <span style="color:#4a5043;font-weight:600;white-space:nowrap;min-width:88px;">${cnt.toLocaleString('en-US')} - ${cntPct}%</span>
+                    <span style="color:var(--primary);font-weight:700;white-space:nowrap;min-width:110px;text-align:right;" title="${rev.toLocaleString('en-US')} đ">${formatMoney(rev)} - ${revPct}%</span>
                 </div>`;
             }).join('');
             box.innerHTML = `
@@ -2816,7 +2818,7 @@
                             <span style="font-size:10.5px;color:#9aa08e;font-weight:600;">khách hàng</span>
                         </div>
                     </div>
-                    <div style="display:flex;flex-direction:column;gap:9px;flex:1;min-width:220px;">${legend || '<span style="color:var(--text-light);font-size:13px;">Chưa có dữ liệu</span>'}</div>
+                    <div style="display:flex;flex-direction:column;gap:9px;flex:1;min-width:280px;">${legend || '<span style="color:var(--text-light);font-size:13px;">Chưa có dữ liệu</span>'}</div>
                 </div>`;
         }
 
