@@ -1975,6 +1975,18 @@
                             </div>
                         </div>
                     </div>
+                    <div style="flex: 2 1 220px; min-width: 200px;">
+                        <label style="display: block; font-size: 11.5px; font-weight: 700; color: #7c8270; margin-bottom: 6px;">NV trong bộ lọc (Excel) — chọn nhiều</label>
+                        <div style="position:relative;">
+                            <div id="permStaffBox" class="chips-input" onclick="openPermStaffDropdown(event)" style="min-height:36px; margin-bottom:0;">
+                                <span id="permStaffChips"></span>
+                                <input type="text" id="permStaffSearch" placeholder="VD: Bình, Trân..." oninput="filterPermStaffOptions()" onkeydown="permStaffKeydown(event)">
+                            </div>
+                            <div id="permStaffDropdown" style="display:none; position:absolute; top:104%; left:0; right:0; z-index:80; background:white; border:1px solid var(--border); border-radius:8px; box-shadow:0 6px 20px rgba(0,0,0,0.15); padding:8px;">
+                                <div id="permStaffOptions" style="max-height:240px; overflow:auto;"></div>
+                            </div>
+                        </div>
+                    </div>
                     <div style="display: flex; align-items: end; gap: 14px; flex: 0 0 auto;">
                         <label style="display: flex; align-items: center; gap: 8px; height: 43px; font-size: 13px; font-weight: 600; color: #3a3d33; cursor: pointer; white-space: nowrap;">
                             <input type="checkbox" id="permAdmin" style="width:17px; height:17px; accent-color:#6f63e6; cursor:pointer;"> Admin
@@ -1983,19 +1995,20 @@
                     </div>
                 </div>
                 <p style="color: #9aa08e; font-size: 12px; line-height: 1.5; margin-top: 12px;">
-                    <strong style="color:#7c8270;">Kênh sale:</strong> non-admin chỉ thấy <b>Dashboard · Đơn hàng · Khách hàng · Công việc</b> theo kênh được gán. Tài khoản <b>cùng kênh</b> thấy Follow + Bàn giao của nhau. Để trống = không thấy dữ liệu đơn/khách.<br>
-                    Nhân viên trên <b>Khách hàng / Đơn hàng</b> tự lấy từ đơn thuộc kênh đang chọn — không cần map tên nhân viên trong Phân quyền.
+                    <strong style="color:#7c8270;">Kênh sale:</strong> non-admin thấy dữ liệu <b>Dashboard · Đơn · Khách · Công việc</b> theo kênh. Cùng kênh → thấy Follow + Bàn giao của nhau.<br>
+                    <strong style="color:#7c8270;">NV trong bộ lọc:</strong> tên Excel hiện trong dropdown Nhân viên (Khách hàng / Đơn hàng) của <b>đúng tài khoản đó</b>. VD tài khoản Bình chỉ map <b>Bình</b> (và Trân nếu cần) — không hiện cả team lịch sử trên kênh. Để trống = tự lấy mọi NV có đơn trên kênh đã gán.
                 </p>
             </div>
 
             <div class="tbl-card">
                 <div class="tbl-scroll">
-                    <table style="min-width:820px;">
+                    <table style="min-width:980px;">
                         <thead>
                             <tr>
                                 <th>Email</th>
                                 <th>Tên hiển thị</th>
                                 <th>Kênh sale</th>
+                                <th>NV bộ lọc</th>
                                 <th>Vai trò</th>
                                 <th>Ngày thêm</th>
                                 <th style="text-align:right;">Hành động</th>
@@ -4172,9 +4185,25 @@
         function fillEmployeeSelect(sel, channelCodes) {
             if (!sel) return;
             const cur = sel.value;
-            const list = employeesInChannels(channelCodes);
+            // Non-admin đã map NV trong Phân quyền → chỉ hiện đúng các tên đó (không lấy cả lịch sử kênh).
+            const mapped = (!currentUser?.isDekiAdmin && Array.isArray(currentUser?.staffNames) && currentUser.staffNames.length)
+                ? currentUser.staffNames.filter(Boolean)
+                : null;
+            let list;
+            if (mapped) {
+                if (channelCodes && channelCodes.length) {
+                    const onChan = new Set(employeesInChannels(channelCodes));
+                    const inter = mapped.filter(n => onChan.has(n));
+                    list = inter.length ? inter : [...mapped];
+                } else {
+                    list = [...mapped];
+                }
+                list.sort((a, b) => a.localeCompare(b, 'vi'));
+            } else {
+                list = employeesInChannels(channelCodes);
+            }
             sel.innerHTML = '<option value="">Tất cả nhân viên</option>' +
-                list.map(e => `<option value="${e.replace(/"/g, '&quot;')}">${e}</option>`).join('');
+                list.map(e => `<option value="${String(e).replace(/"/g, '&quot;')}">${e}</option>`).join('');
             sel.value = list.includes(cur) ? cur : '';
         }
 
@@ -5746,18 +5775,20 @@
 
                 const tbody = document.getElementById('permTableBody');
                 if (!permResult.data || permResult.data.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 32px; color: var(--text-light);">Chưa có user nào</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 32px; color: var(--text-light);">Chưa có user nào</td></tr>';
                     return;
                 }
                 tbody.innerHTML = permResult.data.map(u => {
                     const isSelf = u.email === (currentUser?.email || '');
                     const isAdm = Number(u.is_admin) === 1;
                     const date = u.created_at ? new Date(u.created_at).toLocaleDateString('vi-VN') : '-';
+                    const names = u.staff_names || [];
+                    const namesText = names.length ? names.map(n => `<span class="row-tag">${n}</span>`).join('') : '<span style="color: var(--text-light);">—</span>';
                     const chans = u.sale_channels || [];
                     const chanText = chans.length
                         ? chans.map(c => `<span class="row-tag">${saleChannelName(c) || c}</span>`).join('')
                         : '<span style="color: var(--text-light);">—</span>';
-                    const editArgs = `'${u.email}', ${JSON.stringify(u.name || '').replace(/"/g, '&quot;')}, ${isAdm}, ${JSON.stringify(chans).replace(/"/g, '&quot;')}`;
+                    const editArgs = `'${u.email}', ${JSON.stringify(u.name || '').replace(/"/g, '&quot;')}, ${JSON.stringify(names).replace(/"/g, '&quot;')}, ${isAdm}, ${JSON.stringify(chans).replace(/"/g, '&quot;')}`;
                     const roleBadge = isAdm
                         ? `<span style="background:#faeed3;color:#a9761c;border:1px solid #e6c684;border-radius:999px;padding:3px 11px;font-size:11.5px;font-weight:700;">Admin${u.is_super_admin ? ' · env' : ''}</span>`
                         : '<span style="background:#ddf4e5;color:#2f8f54;border:1px solid #9bd6b1;border-radius:999px;padding:3px 11px;font-size:11.5px;font-weight:700;">User</span>';
@@ -5768,6 +5799,7 @@
                             <td class="customer-name">${u.email}${isSelf ? ' <span style="color:#aab09e; font-weight:500; font-size:12px;">(bạn)</span>' : ''}${u.is_super_admin ? ' <span style="color:#a9761c; font-weight:600; font-size:11.5px;" title="DEKI_SUPER_ADMIN trên server">· super</span>' : ''}</td>
                             <td style="font-size:13px; color:#3a3d33;">${u.name || '-'}</td>
                             <td>${chanText}</td>
+                            <td>${namesText}</td>
                             <td>${roleBadge}</td>
                             <td style="color:#5f655a; font-size:12.5px;">${date}</td>
                             <td><div style="display:flex; justify-content:flex-end; gap:7px;">${btnEdit}${btnDel}</div></td>
@@ -5782,6 +5814,7 @@
         // ----- Multi-select chips cho Tên nhân viên -----
         function renderPermStaffChips() {
             const box = document.getElementById('permStaffChips');
+            if (!box) return;
             box.innerHTML = permStaffSelected.map(n =>
                 `<span class="web-chip">${n}<b onclick="removePermStaff(event, '${n.replace(/'/g, "\\'")}')">×</b></span>`
             ).join('');
@@ -5826,13 +5859,20 @@
             if (dd && dd.style.display === 'block' && !dd.contains(e.target) && box && !box.contains(e.target)) dd.style.display = 'none';
         });
 
-        function editPermission(email, name, isAdmin, saleChannels) {
+        function editPermission(email, name, staffNames, isAdmin, saleChannels) {
             document.getElementById('permEmail').value = email;
             document.getElementById('permName').value = name || '';
             permChanSelected = Array.isArray(saleChannels) ? [...saleChannels] : (saleChannels ? [saleChannels] : []);
             document.getElementById('permChanDropdown').style.display = 'none';
             renderPermChanOptions();
             renderPermChanChips();
+            permStaffSelected = Array.isArray(staffNames) ? [...staffNames] : (staffNames ? [staffNames] : []);
+            const dd = document.getElementById('permStaffDropdown');
+            if (dd) dd.style.display = 'none';
+            const ss = document.getElementById('permStaffSearch');
+            if (ss) ss.value = '';
+            renderPermStaffOptions();
+            renderPermStaffChips();
             document.getElementById('permAdmin').checked = !!isAdmin;
             document.getElementById('permEmail').focus();
         }
@@ -5846,14 +5886,21 @@
                 return;
             }
             try {
-                // Không gửi staff_names → server giữ map cũ (nếu có); lọc NV ở KH/Đơn tự theo kênh sale.
-                await apiPost('/api/permissions', { email, name, sale_channels: permChanSelected, is_admin });
+                await apiPost('/api/permissions', {
+                    email, name,
+                    staff_names: permStaffSelected,
+                    sale_channels: permChanSelected,
+                    is_admin
+                });
                 showToast('success', 'Đã lưu', `User ${email} đã được cập nhật`);
                 document.getElementById('permEmail').value = '';
                 document.getElementById('permName').value = '';
                 permChanSelected = [];
                 renderPermChanChips();
                 renderPermChanOptions();
+                permStaffSelected = [];
+                renderPermStaffChips();
+                renderPermStaffOptions();
                 document.getElementById('permAdmin').checked = false;
                 loadPermissions();
             } catch (err) {
