@@ -1361,6 +1361,9 @@
                         <option value="">Tất cả nhân viên</option>
                     </select>
                 </div>
+                <select class="filter-select" id="dashSaleChannel" onchange="applyDashboardFilter()" style="min-width:170px;" title="Lọc theo kênh sale">
+                    <option value="">Tất cả kênh sale</option>
+                </select>
                 <div style="flex:1;"></div>
                 <button class="btn btn-primary" onclick="exportDashboardExcel()">
                     <svg width="17" height="17" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg>
@@ -1441,7 +1444,7 @@
             <div class="panel" style="margin-top: 20px;">
                 <div class="panel-head">
                     <span class="panel-title">Phân tích</span>
-                    <span class="panel-sub">Doanh thu, phân nhóm khách &amp; top website</span>
+                    <span class="panel-sub">Doanh thu, phân nhóm khách, kênh sale &amp; top website</span>
                 </div>
                 <div style="display: grid; grid-template-columns: 1.7fr 1fr; gap: 16px;">
                     <div class="chart-card" style="margin-bottom:0;">
@@ -1455,9 +1458,15 @@
                         <canvas id="revenueChart" style="max-height: 300px;"></canvas>
                     </div>
 
-                    <div class="chart-card" style="margin-bottom:0; display:flex; flex-direction:column; gap:16px;">
-                        <h3 class="chart-title">Phân nhóm khách hàng</h3>
-                        <div id="segmentDonut"></div>
+                    <div style="display:flex; flex-direction:column; gap:16px; min-width:0;">
+                        <div class="chart-card" style="margin-bottom:0; display:flex; flex-direction:column; gap:16px;">
+                            <h3 class="chart-title">Phân nhóm khách hàng</h3>
+                            <div id="segmentDonut"></div>
+                        </div>
+                        <div class="chart-card" style="margin-bottom:0; display:flex; flex-direction:column; gap:14px;">
+                            <h3 class="chart-title">Doanh thu kênh sale</h3>
+                            <div id="saleChannelBars"></div>
+                        </div>
                     </div>
                 </div>
 
@@ -2713,10 +2722,9 @@
         const segmentData = { labels: [], data: [], counts: [] };
         const websiteData = { labels: [], orders: [], revenue: [] };
 
-        // Refresh CẢ 3 chart (doanh thu + phân nhóm + top website) theo dashboardRange
+        // Refresh chart dashboard (doanh thu + phân nhóm + kênh sale + top website) theo filter
         function refreshDashboardCharts() {
             const range = dashboardRange;
-            const empSet = dashEmpStaffSet;
             const inRange = (ymd) => !range || (ymd >= range.from && ymd <= range.to);
 
             // ===== Revenue line chart — theo filter thời gian (range null = toàn bộ tháng), đơn vị tỷ =====
@@ -2729,22 +2737,29 @@
             const subEl = document.getElementById('revChartSub');
             if (subEl) subEl.textContent = dashRevSubtitle() + ' · đơn vị tỷ đồng';
 
-            // ===== Segment (phân nhóm) + Top website — gom từ orders trong range (+ filter nhân viên) =====
+            // ===== Segment + kênh sale + Top website — gom từ orders trong range (+ filter NV/kênh) =====
             const segs = {};            // segment → { customers:Set, revenue }
+            const chanRev = {};         // saleChannel → revenue (chỉ theo thời gian + NV, KHÔNG theo filter kênh)
             const webCount = {}, webRev = {};
             allCustomers.forEach(c => {
                 const seg = c.segment || 'N/A';
                 let custHasOrder = false;
                 (c.allOrders || []).forEach(o => {
-                    if (empSet && !empSet.has(o.employee)) return;
                     const ymd = parseDateToDay(o.date);
                     if (ymd && !inRange(ymd)) return;
+                    // Breakdown kênh sale: luôn theo thời gian + nhân viên (bỏ qua filter kênh)
+                    if (dashEmpPass(o)) {
+                        const ch = o.saleChannel || '';
+                        if (ch) chanRev[ch] = (chanRev[ch] || 0) + (o.amount || 0);
+                    }
+                    if (!dashOrderPass(o)) return;
                     custHasOrder = true;
+                    const amt = o.amount || 0;
                     if (!segs[seg]) segs[seg] = { customers: new Set(), revenue: 0 };
-                    segs[seg].revenue += (o.amount || 0);
+                    segs[seg].revenue += amt;
                     if (o.website && o.website !== 'N/A') {
                         webCount[o.website] = (webCount[o.website] || 0) + 1;
-                        webRev[o.website] = (webRev[o.website] || 0) + (o.amount || 0);
+                        webRev[o.website] = (webRev[o.website] || 0) + amt;
                     }
                 });
                 if (custHasOrder) {
@@ -2759,6 +2774,7 @@
             segmentData.data = segNames.map(s => segs[s].revenue);
             segmentData.counts = segNames.map(s => segs[s].customers.size);
             renderSegmentDonut();
+            renderSaleChannelBars(chanRev);
 
             // Top 10 website theo số đơn
             const top = Object.entries(webCount)
@@ -2768,6 +2784,32 @@
             websiteData.orders = top.map(t => t.orders);
             websiteData.revenue = top.map(t => t.revenue);
             renderWebsiteBars();
+        }
+
+        // Danh sách doanh thu theo kênh sale (không áp filter kênh — luôn xem breakdown;
+        // vẫn theo thời gian + nhân viên. Nếu đang lọc 1 kênh thì chỉ còn kênh đó).
+        function renderSaleChannelBars(chanRevMap) {
+            const box = document.getElementById('saleChannelBars');
+            if (!box) return;
+            const known = (typeof SALE_CHANNELS !== 'undefined' ? SALE_CHANNELS : []).map(c => c.code);
+            const codes = [
+                ...known.filter(c => (chanRevMap[c] || 0) > 0),
+                ...Object.keys(chanRevMap).filter(c => c && !known.includes(c) && chanRevMap[c] > 0)
+            ];
+            if (!codes.length) {
+                box.innerHTML = '<span style="color:var(--text-light);font-size:13px;">Chưa có dữ liệu</span>';
+                return;
+            }
+            const total = codes.reduce((s, c) => s + (chanRevMap[c] || 0), 0);
+            const nameOf = (c) => (typeof saleChannelName === 'function' ? (saleChannelName(c) || c) : c);
+            box.innerHTML = codes.map(c => {
+                const rev = chanRevMap[c] || 0;
+                const pct = total ? Math.round(rev / total * 100) : 0;
+                return `<div style="display:flex;align-items:center;gap:10px;font-size:12.5px;padding:2px 0;">
+                    <span style="font-weight:600;color:#4a5043;flex:1;min-width:0;">${nameOf(c)}</span>
+                    <span style="color:var(--primary);font-weight:700;white-space:nowrap;" title="${rev.toLocaleString('en-US')} đ">${formatMoney(rev)} - ${pct}%</span>
+                </div>`;
+            }).join('');
         }
 
         // ===== Donut phân nhóm khách (SVG tùy biến — khớp thiết kế: legend phải + số giữa) =====
@@ -2849,10 +2891,9 @@
 
         // Build series doanh thu theo range. Tự chọn granularity: ≤62 ngày → theo ngày, dài hơn → theo tháng.
         function buildRevenueSeries(range) {
-            const empSet = dashEmpStaffSet;
             const dailyTotal = {}; // ymd → revenue
             allCustomers.forEach(c => (c.allOrders || []).forEach(o => {
-                if (empSet && !empSet.has(o.employee)) return;
+                if (!dashOrderPass(o)) return;
                 const ymd = parseDateToDay(o.date);
                 if (!ymd) return;
                 if (range && (ymd < range.from || ymd > range.to)) return;
@@ -2895,12 +2936,11 @@
             return { labels, data };
         }
 
-        // Doanh thu 6 tháng gần nhất (theo tháng, đơn vị tỷ) — bám filter nhân viên Dashboard
+        // Doanh thu 6 tháng gần nhất (theo tháng, đơn vị tỷ) — bám filter NV + kênh sale Dashboard
         function buildRevenue6Months() {
-            const empSet = dashEmpStaffSet;
             const monthTotal = {};
             allCustomers.forEach(c => (c.allOrders || []).forEach(o => {
-                if (empSet && !empSet.has(o.employee)) return;
+                if (!dashOrderPass(o)) return;
                 const ymd = parseDateToDay(o.date);
                 if (!ymd) return;
                 const ym = ymd.slice(0, 7);
@@ -2921,10 +2961,9 @@
 
         // Doanh thu theo range chọn (đơn vị tỷ): span <=62 ngày -> theo ngày (2 chữ số), dài hơn -> theo tháng (1 chữ số)
         function buildDashRevenue(range) {
-            const empSet = dashEmpStaffSet;
             const dailyTotal = {};
             allCustomers.forEach(c => (c.allOrders || []).forEach(o => {
-                if (empSet && !empSet.has(o.employee)) return;
+                if (!dashOrderPass(o)) return;
                 const ymd = parseDateToDay(o.date);
                 if (!ymd) return;
                 if (range && (ymd < range.from || ymd > range.to)) return;
@@ -3404,6 +3443,7 @@
             repopulateEmployeeFilter();
             populateAdvancedFilterDropdowns();
             populateDashEmployee();
+            populateDashSaleChannel();
             buildSegWebsiteDropdown();
             populateSegEmployeeFilter();
             populateSegSaleChannelFilter();
@@ -3767,17 +3807,16 @@
             showToast('success', 'Xuất file thành công', `Đã tải ${data.length} khách hàng`);
         }
 
-        // Xuất Excel ĐƠN HÀNG theo filter nhân viên + thời gian hiện tại của Dashboard.
+        // Xuất Excel ĐƠN HÀNG theo filter nhân viên + kênh sale + thời gian hiện tại của Dashboard.
         // Non-admin: allCustomers đã được server scope theo tên nhân viên của họ -> chỉ ra đơn của họ.
         // Admin: chọn 1 nhân viên (dashEmpStaffSet) hoặc "Tất cả nhân viên" (null).
         function exportDashboardExcel() {
             if (typeof XLSX === 'undefined') { showToast('error', 'Lỗi', 'Thư viện Excel chưa sẵn sàng'); return; }
             try {
-                const empSet = dashEmpStaffSet;   // null = tất cả nhân viên
                 const range = dashboardRange;     // null = tất cả thời gian
                 const list = [];
                 allCustomers.forEach(c => (c.allOrders || []).forEach(o => {
-                    if (empSet && !empSet.has(o.employee)) return;
+                    if (!dashOrderPass(o)) return;
                     const ymd = parseDateToDay(o.date);
                     if (range && (!ymd || ymd < range.from || ymd > range.to)) return;
                     list.push({ c, o, ymd: ymd || '' });
@@ -3791,6 +3830,7 @@
                     'SĐT': c.phone || '',
                     'Brand': o.brand || '',
                     'Phân nhóm': c.segment || '',
+                    'Kênh sale': o.saleChannel ? (saleChannelName(o.saleChannel) || o.saleChannel) : '',
                     'Nhân viên': o.employee || '',
                     'Website': o.website ? webName(o.website) : '',
                     'Thành tiền': o.amount || 0
@@ -3800,7 +3840,8 @@
                 XLSX.utils.book_append_sheet(wb, ws, 'Đơn hàng');
                 const empEl = document.getElementById('dashEmployee');
                 const empName = (empEl && empEl.value) ? empEl.value : 'TatCa';
-                const safe = empName.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w]+/g, '') || 'TatCa';
+                const chanName = dashSaleChannelFilter || 'TatCa';
+                const safe = `${empName}_${chanName}`.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w]+/g, '_') || 'TatCa';
                 XLSX.writeFile(wb, `Deki_DonHang_${safe}_${new Date().toISOString().slice(0, 10)}.xlsx`);
                 showToast('success', 'Xuất file thành công', `Đã tải ${rows.length.toLocaleString('en-US')} đơn`);
             } catch (e) {
@@ -4602,6 +4643,17 @@
         let dashboardRange = null; // {from, to} hoặc null = toàn thời gian
         let dashEmployeeFilter = ''; // tên hiển thị đang chọn ('' = tất cả; chỉ admin)
         let dashEmpStaffSet = null;  // Set tên Excel đang lọc (null = không lọc)
+        let dashSaleChannelFilter = ''; // mã kênh sale ('' = tất cả)
+
+        // Filter helpers cho đơn trên Dashboard
+        function dashEmpPass(o) {
+            return !dashEmpStaffSet || dashEmpStaffSet.has(o.employee);
+        }
+        function dashOrderPass(o) {
+            if (!dashEmpPass(o)) return false;
+            if (dashSaleChannelFilter && (o.saleChannel || '') !== dashSaleChannelFilter) return false;
+            return true;
+        }
 
         // Tìm ngày mới nhất có đơn trong data
         function getLatestDataDay() {
@@ -4708,6 +4760,7 @@
             }
             dashEmployeeFilter = document.getElementById('dashEmployee')?.value || '';
             dashEmpStaffSet = dashEmployeeFilter ? new Set([dashEmployeeFilter]) : null;
+            dashSaleChannelFilter = document.getElementById('dashSaleChannel')?.value || '';
             renderDashboardStats();
             refreshDashboardCharts();
         }
@@ -4727,11 +4780,19 @@
             sel.value = cur;
         }
 
+        function populateDashSaleChannel() {
+            const sel = document.getElementById('dashSaleChannel');
+            if (!sel) return;
+            const cur = sel.value;
+            sel.innerHTML = '<option value="">Tất cả kênh sale</option>' +
+                SALE_CHANNELS.map(c => `<option value="${c.code}">${c.name}</option>`).join('');
+            if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
+        }
+
         // Tính dashboard stats. range = {from,to} (YYYY-MM-DD) lọc theo khoảng; null = toàn thời gian.
         function calculateDashboardStats(range) {
-            const empSet = dashEmpStaffSet;
-            const emp = !!empSet; // có đang lọc theo nhân viên không
-            const empPass = (o) => !empSet || empSet.has(o.employee);
+            const emp = !!dashEmpStaffSet || !!dashSaleChannelFilter;
+            const empPass = dashOrderPass;
 
             const monthlyTotals = {};            // emp-filtered, theo tháng (trend + khách mới)
             let totalOrders = 0, totalRevenue = 0;   // trong range
@@ -6369,6 +6430,7 @@
                     <ul>
                         <li><b>Doanh thu theo thời gian</b> — biểu đồ đường, thay đổi theo bộ lọc thời gian.</li>
                         <li><b>Phân nhóm khách hàng</b> — biểu đồ tròn: số khách, doanh thu và tỷ lệ từng nhóm (Khách Lẻ · CTV · Sỉ nhỏ · Sỉ vừa · Sỉ to).</li>
+                        <li><b>Doanh thu kênh sale</b> — doanh thu và tỷ lệ theo từng kênh (Basso, Linh Dương, …). Có bộ lọc kênh sale trên thanh filter Dashboard.</li>
                         <li><b>Top website</b> — các website mua nhiều nhất.</li>
                     </ul>
                     <p><b>Xuất Excel:</b> xuất danh sách đơn hàng theo nhân viên đang chọn (admin có thể xuất tất cả nhân viên).</p>
