@@ -2778,6 +2778,7 @@
             if (!box) return;
             const names = segmentData.labels || [];
             const counts = segmentData.counts || [];
+            const revenues = segmentData.data || [];
             const total = counts.reduce((a, b) => a + b, 0);
             const R = 54, C = 2 * Math.PI * R;
             let offset = 0;
@@ -2792,11 +2793,13 @@
             const legend = names.map((nm, i) => {
                 const color = SEG_COLORS[nm] || SEG_FALLBACK[i % SEG_FALLBACK.length];
                 const pct = total ? Math.round(counts[i] / total * 100) : 0;
+                const rev = revenues[i] || 0;
                 return `<div style="display:flex;align-items:center;gap:8px;font-size:12.5px;">
                     <span style="width:9px;height:9px;border-radius:3px;background:${color};flex:none;"></span>
-                    <span style="font-weight:600;color:#4a5043;flex:1;">${nm}</span>
-                    <span style="color:var(--text-light);font-weight:600;margin-right:6px;">${counts[i].toLocaleString('en-US')}</span>
-                    <span style="font-weight:700;">${pct}%</span>
+                    <span style="font-weight:600;color:#4a5043;flex:1;min-width:0;">${nm}</span>
+                    <span style="color:var(--text-light);font-weight:600;white-space:nowrap;">${counts[i].toLocaleString('en-US')}</span>
+                    <span style="color:var(--primary);font-weight:700;white-space:nowrap;min-width:64px;text-align:right;" title="${rev.toLocaleString('en-US')} đ">${formatMoney(rev)}</span>
+                    <span style="font-weight:700;min-width:36px;text-align:right;">${pct}%</span>
                 </div>`;
             }).join('');
             box.innerHTML = `
@@ -2813,7 +2816,7 @@
                             <span style="font-size:10.5px;color:#9aa08e;font-weight:600;">khách hàng</span>
                         </div>
                     </div>
-                    <div style="display:flex;flex-direction:column;gap:9px;flex:1;min-width:150px;">${legend || '<span style="color:var(--text-light);font-size:13px;">Chưa có dữ liệu</span>'}</div>
+                    <div style="display:flex;flex-direction:column;gap:9px;flex:1;min-width:220px;">${legend || '<span style="color:var(--text-light);font-size:13px;">Chưa có dữ liệu</span>'}</div>
                 </div>`;
         }
 
@@ -6363,7 +6366,7 @@
                     <div class="gd-sub">Biểu đồ</div>
                     <ul>
                         <li><b>Doanh thu theo thời gian</b> — biểu đồ đường, thay đổi theo bộ lọc thời gian.</li>
-                        <li><b>Phân nhóm khách hàng</b> — biểu đồ tròn: Khách Lẻ · CTV · Sỉ nhỏ · Sỉ vừa · Sỉ to.</li>
+                        <li><b>Phân nhóm khách hàng</b> — biểu đồ tròn: số khách, doanh thu và tỷ lệ từng nhóm (Khách Lẻ · CTV · Sỉ nhỏ · Sỉ vừa · Sỉ to).</li>
                         <li><b>Top website</b> — các website mua nhiều nhất.</li>
                     </ul>
                     <p><b>Xuất Excel:</b> xuất danh sách đơn hàng theo nhân viên đang chọn (admin có thể xuất tất cả nhân viên).</p>
