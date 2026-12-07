@@ -2739,7 +2739,7 @@
 
             // ===== Segment + kênh sale + Top website — gom từ orders trong range (+ filter NV/kênh) =====
             const segs = {};            // segment → { customers:Set, revenue }
-            const chanRev = {};         // saleChannel → revenue (chỉ theo thời gian + NV, KHÔNG theo filter kênh)
+            const chanRev = {};         // saleChannel → { revenue, orders } (theo thời gian + NV, KHÔNG theo filter kênh)
             const webCount = {}, webRev = {};
             allCustomers.forEach(c => {
                 const seg = c.segment || 'N/A';
@@ -2750,7 +2750,11 @@
                     // Breakdown kênh sale: luôn theo thời gian + nhân viên (bỏ qua filter kênh)
                     if (dashEmpPass(o)) {
                         const ch = o.saleChannel || '';
-                        if (ch) chanRev[ch] = (chanRev[ch] || 0) + (o.amount || 0);
+                        if (ch) {
+                            if (!chanRev[ch]) chanRev[ch] = { revenue: 0, orders: 0 };
+                            chanRev[ch].revenue += (o.amount || 0);
+                            chanRev[ch].orders += 1;
+                        }
                     }
                     if (!dashOrderPass(o)) return;
                     custHasOrder = true;
@@ -2799,22 +2803,30 @@
         function renderSaleChannelBars(chanRevMap) {
             const box = document.getElementById('saleChannelBars');
             if (!box) return;
+            const entry = (c) => {
+                const v = chanRevMap[c];
+                if (!v) return { revenue: 0, orders: 0 };
+                // Tương thích cũ: số thuần = revenue
+                if (typeof v === 'number') return { revenue: v, orders: 0 };
+                return { revenue: v.revenue || 0, orders: v.orders || 0 };
+            };
             const known = (typeof SALE_CHANNELS !== 'undefined' ? SALE_CHANNELS : []).map(c => c.code);
             const codes = [
-                ...known.filter(c => (chanRevMap[c] || 0) > 0),
-                ...Object.keys(chanRevMap).filter(c => c && !known.includes(c) && chanRevMap[c] > 0)
+                ...known.filter(c => entry(c).revenue > 0 || entry(c).orders > 0),
+                ...Object.keys(chanRevMap).filter(c => c && !known.includes(c) && (entry(c).revenue > 0 || entry(c).orders > 0))
             ];
             if (!codes.length) {
                 box.innerHTML = '<span style="color:var(--text-light);font-size:13px;">Chưa có dữ liệu</span>';
                 return;
             }
-            const total = codes.reduce((s, c) => s + (chanRevMap[c] || 0), 0);
+            const totalRev = codes.reduce((s, c) => s + entry(c).revenue, 0);
+            const totalOrders = codes.reduce((s, c) => s + entry(c).orders, 0);
             const nameOf = (c) => (typeof saleChannelName === 'function' ? (saleChannelName(c) || c) : c);
             const R = 54, C = 2 * Math.PI * R;
             let offset = 0;
             const circles = codes.map((code, i) => {
                 const color = CHAN_COLORS[code] || CHAN_FALLBACK[i % CHAN_FALLBACK.length];
-                const frac = total ? (chanRevMap[code] || 0) / total : 0;
+                const frac = totalRev ? entry(code).revenue / totalRev : 0;
                 const len = frac * C;
                 const c = `<circle cx="65" cy="65" r="${R}" fill="none" stroke="${color}" stroke-width="14" stroke-dasharray="${len.toFixed(1)} ${(C - len).toFixed(1)}" stroke-dashoffset="${(-offset).toFixed(1)}"/>`;
                 offset += len;
@@ -2822,12 +2834,14 @@
             }).join('');
             const legend = codes.map((code, i) => {
                 const color = CHAN_COLORS[code] || CHAN_FALLBACK[i % CHAN_FALLBACK.length];
-                const rev = chanRevMap[code] || 0;
-                const pct = total ? Math.round(rev / total * 100) : 0;
+                const { revenue: rev, orders: cnt } = entry(code);
+                const cntPct = totalOrders ? Math.round(cnt / totalOrders * 100) : 0;
+                const revPct = totalRev ? Math.round(rev / totalRev * 100) : 0;
                 return `<div style="display:flex;align-items:center;gap:10px;font-size:12.5px;">
                     <span style="width:9px;height:9px;border-radius:3px;background:${color};flex:none;"></span>
                     <span style="font-weight:600;color:#4a5043;flex:1;min-width:72px;">${nameOf(code)}</span>
-                    <span style="color:var(--primary);font-weight:700;white-space:nowrap;min-width:110px;text-align:right;" title="${rev.toLocaleString('en-US')} đ">${formatMoney(rev)} - ${pct}%</span>
+                    <span style="color:#4a5043;font-weight:600;white-space:nowrap;min-width:88px;">${cnt.toLocaleString('en-US')} - ${cntPct}%</span>
+                    <span style="color:var(--primary);font-weight:700;white-space:nowrap;min-width:110px;text-align:right;" title="${rev.toLocaleString('en-US')} đ">${formatMoney(rev)} - ${revPct}%</span>
                 </div>`;
             }).join('');
             box.innerHTML = `
@@ -2840,11 +2854,11 @@
                             </g>
                         </svg>
                         <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;">
-                            <span style="font-size:15px;font-weight:800;letter-spacing:-.02em;line-height:1.15;text-align:center;" title="${total.toLocaleString('en-US')} đ">${formatMoney(total)}</span>
+                            <span style="font-size:15px;font-weight:800;letter-spacing:-.02em;line-height:1.15;text-align:center;" title="${totalRev.toLocaleString('en-US')} đ">${formatMoney(totalRev)}</span>
                             <span style="font-size:10.5px;color:#9aa08e;font-weight:600;">doanh thu</span>
                         </div>
                     </div>
-                    <div style="display:flex;flex-direction:column;gap:9px;flex:1;min-width:200px;">${legend}</div>
+                    <div style="display:flex;flex-direction:column;gap:9px;flex:1;min-width:280px;">${legend}</div>
                 </div>`;
         }
 
@@ -6468,7 +6482,7 @@
                     <ul>
                         <li><b>Doanh thu theo thời gian</b> — biểu đồ đường, thay đổi theo bộ lọc thời gian.</li>
                         <li><b>Phân nhóm khách hàng</b> — biểu đồ tròn: số khách, doanh thu và tỷ lệ từng nhóm (Khách Lẻ · CTV · Sỉ nhỏ · Sỉ vừa · Sỉ to).</li>
-                        <li><b>Doanh thu kênh sale</b> — biểu đồ tròn: doanh thu và tỷ lệ theo từng kênh (Basso, Linh Dương, …). Có bộ lọc kênh sale trên thanh filter Dashboard.</li>
+                        <li><b>Doanh thu kênh sale</b> — biểu đồ tròn: số đơn, doanh thu và tỷ lệ theo từng kênh (Basso, Linh Dương, …). Có bộ lọc kênh sale trên thanh filter Dashboard.</li>
                         <li><b>Top website</b> — các website mua nhiều nhất.</li>
                     </ul>
                     <p><b>Xuất Excel:</b> xuất danh sách đơn hàng theo nhân viên đang chọn (admin có thể xuất tất cả nhân viên).</p>
